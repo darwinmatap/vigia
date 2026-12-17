@@ -3,9 +3,6 @@ name: terraform-pr
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "infra/**"
-      - ".github/workflows/terraform-*.yml"
 
 # Por defecto ningún permiso: cada job pide solo lo que necesita.
 permissions: {}

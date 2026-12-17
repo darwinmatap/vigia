@@ -15,7 +15,7 @@ Se actualiza al cierre de cada fase como parte de la Definition of Done.
 
 | # | Límite | Amenaza | Mitigación | Fase |
 |---|---|---|---|---|
-| 1 | GitHub → AWS | (S) Un workflow de otro repo o rama asume el rol | Condiciones `aud` y `sub` exactas; el rol de apply solo lo asume el environment `prod` | 0 |
+| 1 | GitHub → AWS | (S) Un workflow de otro repo o rama asume el rol | Condiciones `aud` y `sub` exactas, con IDs inmutables del dueño y del repositorio (formato inmutable de GitHub, contra repojacking); el rol de apply solo lo asume el environment `prod` | 0 |
 | 2 | GitHub → AWS | (T) Un PR modifica el workflow para abusar del rol de plan | Rol de plan de solo lectura; nunca `pull_request_target` | 0 |
 | 3 | GitHub → AWS | (T) Action de terceros comprometida (supply chain) | Actions y hooks fijados por SHA, actualizados con Dependabot | 0 |
 | 4 | GitHub → AWS | (I) Valores sensibles expuestos en logs del `plan` | Variables `sensitive`; state cifrado y privado; planes fuera de Git | 0 |

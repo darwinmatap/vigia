@@ -25,3 +25,15 @@ variable "github_repo" {
   type        = string
   default     = "vigia"
 }
+
+variable "github_owner_id" {
+  description = "ID inmutable del dueño del repositorio en GitHub (parte del sub del token OIDC)."
+  type        = string
+  default     = "142550410"
+}
+
+variable "github_repo_id" {
+  description = "ID inmutable del repositorio en GitHub (parte del sub del token OIDC)."
+  type        = string
+  default     = "1499815070"
+}

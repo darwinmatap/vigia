@@ -1,0 +1,25 @@
+version: 2
+
+updates:
+  # Actions de los workflows (actualiza el SHA y el comentario de versión).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Espera 7 días antes de proponer una versión recién publicada.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Providers de Terraform (actualiza las restricciones y el lock file).
+  - package-ecosystem: terraform
+    directories:
+      - /bootstrap
+      - /infra/envs/dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"

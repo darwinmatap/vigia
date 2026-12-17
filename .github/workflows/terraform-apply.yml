@@ -1,0 +1,73 @@
+name: terraform-apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform-*.yml"
+
+permissions: {}
+
+# Nunca dos applies a la vez, y nunca se cancela uno que ya está aplicando.
+concurrency:
+  group: terraform-apply-dev
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: terraform apply (dev)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # El job espera tu aprobación antes de empezar. Sin aprobación no existe el token.
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/envs/dev
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_allowed_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Credenciales AWS (rol de apply)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          role-session-name: gha-apply-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: terraform init
+        run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      - name: terraform plan
+        run: terraform plan -no-color -lock-timeout=5m -out=tfplan | tee plan.txt
+
+      - name: Publicar el plan en el resumen del job
+        if: always()
+        run: |
+          {
+            echo "### terraform plan (dev) antes de aplicar"
+            echo '```'
+            cat plan.txt 2>/dev/null || echo "No se generó plan."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: terraform apply
+        run: terraform apply -no-color -lock-timeout=5m tfplan

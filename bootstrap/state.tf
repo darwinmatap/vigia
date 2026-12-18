@@ -2,7 +2,7 @@
 resource "aws_s3_bucket" "tfstate" {
   # checkov:skip=CKV_AWS_144: Región única por diseño (ADR 0001); el versioning cubre la recuperación.
   # checkov:skip=CKV2_AWS_62: Se evaluará en Fase 6, cuando Vigía monitoree cambios al state.
-  # checkov:skip=CKV_AWS_18: Auditoría con CloudTrail data events en Fase 1, en vez de server access logs.
+  # checkov:skip=CKV_AWS_18: El acceso a los objetos se audita con CloudTrail data events (vigia-trail), en vez de server access logs.
   bucket_prefix = "vigia-tfstate-"
 
   # Evita que un "terraform destroy" accidental borre el state de todo el proyecto.

@@ -1,0 +1,51 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NoSalirDeLaOrganizacion",
+      "Effect": "Deny",
+      "Action": "organizations:LeaveOrganization",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProtegerCloudTrail",
+      "Effect": "Deny",
+      "Action": [
+        "cloudtrail:DeleteTrail",
+        "cloudtrail:StopLogging"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProtegerGuardDuty",
+      "Effect": "Deny",
+      "Action": "guardduty:DeleteDetector",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProtegerSecurityHub",
+      "Effect": "Deny",
+      "Action": [
+        "securityhub:BatchDisableStandards",
+        "securityhub:DisableSecurityHub"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProtegerConfig",
+      "Effect": "Deny",
+      "Action": [
+        "config:DeleteConfigurationRecorder",
+        "config:DeleteDeliveryChannel",
+        "config:StopConfigurationRecorder"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProtegerAccessAnalyzer",
+      "Effect": "Deny",
+      "Action": "access-analyzer:DeleteAnalyzer",
+      "Resource": "*"
+    }
+  ]
+}

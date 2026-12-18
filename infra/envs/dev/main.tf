@@ -15,3 +15,9 @@ resource "aws_resourcegroups_group" "vigia" {
     })
   }
 }
+
+module "security_baseline" {
+  source = "../../modules/security-baseline"
+
+  name_prefix = "vigia"
+}

@@ -33,6 +33,7 @@ jobs:
       TF_INPUT: "false"
       TF_VAR_allowed_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
       TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
 
     steps:
       - name: Checkout
@@ -65,7 +66,7 @@ jobs:
           {
             echo "### terraform plan (dev) antes de aplicar"
             echo '```'
-            cat plan.txt 2>/dev/null || echo "No se generó plan."
+            sed -e "s/${TF_VAR_allowed_account_id}/***/g" -e "s/${TF_STATE_BUCKET}/***/g" -e "s/${TF_VAR_state_bucket_name}/***/g" plan.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

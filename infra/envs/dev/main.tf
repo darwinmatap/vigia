@@ -21,3 +21,10 @@ module "security_baseline" {
 
   name_prefix = "vigia"
 }
+
+module "cloudtrail" {
+  source = "../../modules/cloudtrail"
+
+  name_prefix       = "vigia"
+  state_bucket_name = var.state_bucket_name
+}

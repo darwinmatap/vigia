@@ -13,3 +13,7 @@ variable "allowed_account_id" {
     error_message = "Debe ser un ID de cuenta AWS de 12 dígitos."
   }
 }
+variable "state_bucket_name" {
+  description = "Nombre del bucket del state de Terraform, para auditar sus objetos con CloudTrail"
+  type        = string
+}

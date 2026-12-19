@@ -70,4 +70,29 @@ data "aws_iam_policy_document" "kms" {
       values   = [local.trail_arn]
     }
   }
+
+  # Config entrega en este mismo bucket (opción A del 1.5) y AWS exige que pueda
+  # descifrar. Se limita al Config de esta cuenta y esta región.
+  statement {
+    sid       = "ConfigCifraYDescifra"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["config.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:${local.partition}:config:${local.region}:${local.account_id}:*"]
+    }
+  }
 }

@@ -32,3 +32,21 @@ module "cloudtrail" {
 module "guardduty" {
   source = "../../modules/guardduty"
 }
+
+module "config" {
+  source = "../../modules/config"
+
+  name_prefix      = "vigia"
+  logs_bucket_name = module.cloudtrail.logs_bucket
+  kms_key_arn      = module.cloudtrail.kms_key_arn
+
+  # Las políticas del bucket y de la clave deben aceptar a Config antes de crear el canal.
+  depends_on = [module.cloudtrail]
+}
+
+module "securityhub" {
+  source = "../../modules/securityhub"
+
+  # Security Hub CSPM evalúa sus controles con Config: el grabador debe estar activo.
+  depends_on = [module.config]
+}

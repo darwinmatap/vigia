@@ -9,6 +9,8 @@ locals {
     RDS_LOGIN_EVENTS       = "ENABLED"
     LAMBDA_NETWORK_LOGS    = "ENABLED"
     RUNTIME_MONITORING     = "DISABLED"
+    # Detección para Bedrock: se activa junto con Bedrock, que es cuando habrá algo que analizar.
+    AI_PROTECTION = "DISABLED"
   }
 }
 

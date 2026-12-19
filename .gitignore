@@ -46,3 +46,6 @@ terraform.rc
 # Planes de Terraform: pueden contener valores sensibles en texto plano
 *.tfplan
 tfplan*
+
+# Los módulos reutilizables no fijan providers: el lock file solo vive en las raíces
+infra/modules/**/.terraform.lock.hcl

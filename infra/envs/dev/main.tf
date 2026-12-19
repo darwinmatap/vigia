@@ -28,3 +28,7 @@ module "cloudtrail" {
   name_prefix       = "vigia"
   state_bucket_name = var.state_bucket_name
 }
+
+module "guardduty" {
+  source = "../../modules/guardduty"
+}

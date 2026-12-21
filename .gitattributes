@@ -1,0 +1,7 @@
+# Todo archivo de texto se guarda con LF en el repo, venga de Windows o de Linux.
+* text=auto eol=lf
+
+# Binarios: git nunca los modifica.
+*.png binary
+*.jpg binary
+*.zip binary

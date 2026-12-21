@@ -50,3 +50,11 @@ module "securityhub" {
   # Security Hub CSPM evalúa sus controles con Config: el grabador debe estar activo.
   depends_on = [module.config]
 }
+
+# Lab de detección (paso 1.6). Se enciende y se apaga con var.enable_lab.
+module "lab" {
+  source = "../../modules/lab"
+  count  = var.enable_lab ? 1 : 0
+
+  name_prefix = "vigia"
+}

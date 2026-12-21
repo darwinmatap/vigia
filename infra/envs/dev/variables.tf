@@ -23,5 +23,5 @@ variable "state_bucket_name" {
 variable "enable_lab" {
   description = "Enciende el lab de recursos mal configurados a proposito (paso 1.6). Debe quedar en false fuera de las pruebas."
   type        = bool
-  default     = true
+  default     = false
 }

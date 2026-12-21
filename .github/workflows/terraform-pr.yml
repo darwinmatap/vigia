@@ -70,6 +70,13 @@ jobs:
           role-session-name: gha-plan-${{ github.run_id }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      - name: Enmascarar la cuenta de administración
+        run: |
+          MGMT_ACCOUNT_ID=$(aws organizations describe-organization --query Organization.MasterAccountId --output text)
+          test -n "$MGMT_ACCOUNT_ID"
+          echo "::add-mask::$MGMT_ACCOUNT_ID"
+          echo "MGMT_ACCOUNT_ID=$MGMT_ACCOUNT_ID" >> "$GITHUB_ENV"
+
       - name: terraform init
         run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
 
@@ -85,6 +92,6 @@ jobs:
           {
             echo "### terraform plan (dev)"
             echo '```'
-            sed -e "s/${TF_VAR_allowed_account_id}/***/g" -e "s/${TF_STATE_BUCKET}/***/g" plan.txt
+            sed -e "s/${TF_VAR_allowed_account_id}/***/g" -e "s/${TF_STATE_BUCKET}/***/g" -e "s/${MGMT_ACCOUNT_ID}/***/g" plan.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

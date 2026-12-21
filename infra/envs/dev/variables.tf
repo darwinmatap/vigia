@@ -13,7 +13,15 @@ variable "allowed_account_id" {
     error_message = "Debe ser un ID de cuenta AWS de 12 dígitos."
   }
 }
+
 variable "state_bucket_name" {
   description = "Nombre del bucket del state de Terraform, para auditar sus objetos con CloudTrail"
   type        = string
+}
+
+
+variable "enable_lab" {
+  description = "Enciende el lab de recursos mal configurados a proposito (paso 1.6). Debe quedar en false fuera de las pruebas."
+  type        = bool
+  default     = true
 }

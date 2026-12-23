@@ -48,6 +48,7 @@ data "aws_iam_policy_document" "gha_apply_guardrails" {
     resources = [
       aws_iam_role.gha_plan.arn,
       aws_iam_role.gha_apply.arn,
+      aws_iam_role.gha_plan_main.arn,
       aws_iam_openid_connect_provider.github.arn,
     ]
   }

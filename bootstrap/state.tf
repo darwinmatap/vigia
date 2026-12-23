@@ -69,6 +69,28 @@ resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
       days_after_initiation = 7
     }
   }
+
+  # Los planes guardados solo sirven para un apply: se borran a los 7 días.
+  rule {
+    id     = "planes-guardados"
+    status = "Enabled"
+
+    filter {
+      prefix = "plans/"
+    }
+
+    expiration {
+      days = 7
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
 }
 
 # Política del bucket: rechaza cualquier acceso sin TLS o con TLS anterior a 1.2.

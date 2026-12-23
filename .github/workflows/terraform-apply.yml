@@ -9,14 +9,111 @@ on:
 
 permissions: {}
 
-# Nunca dos applies a la vez, y nunca se cancela uno que ya está aplicando.
+# Nunca dos ejecuciones a la vez, y nunca se cancela una que ya está aplicando.
 concurrency:
   group: terraform-apply-dev
   cancel-in-progress: false
 
 jobs:
+  # 1) Plan: corre sin aprobación, con un rol de solo lectura que únicamente puede guardar planes.
+  plan:
+    name: terraform plan para aprobar (dev)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      cambios: ${{ steps.plan.outputs.cambios }}
+      plan_sha256: ${{ steps.guardar.outputs.plan_sha256 }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/envs/dev
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_allowed_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+      TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
+      PLAN_KEY: plans/${{ github.run_id }}/tfplan
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Credenciales AWS (rol de plan en main)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_MAIN_ROLE_ARN }}
+          role-session-name: gha-plan-main-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Enmascarar la cuenta de administración
+        run: |
+          MGMT_ACCOUNT_ID=$(aws organizations describe-organization --query Organization.MasterAccountId --output text)
+          test -n "$MGMT_ACCOUNT_ID"
+          echo "::add-mask::$MGMT_ACCOUNT_ID"
+          echo "MGMT_ACCOUNT_ID=$MGMT_ACCOUNT_ID" >> "$GITHUB_ENV"
+
+      - name: terraform init
+        run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      # -detailed-exitcode: 0 = sin cambios, 2 = hay cambios, cualquier otro = error.
+      - name: terraform plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -no-color -lock-timeout=5m -detailed-exitcode -out=tfplan | tee plan.txt
+          code=${PIPESTATUS[0]}
+          set -e
+          case "$code" in
+            0) echo "cambios=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "cambios=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+
+      - name: Publicar el plan en el resumen del job
+        if: always()
+        env:
+          CAMBIOS: ${{ steps.plan.outputs.cambios }}
+        run: |
+          [ -f plan.txt ] || exit 0
+          {
+            echo "### terraform plan (dev)"
+            case "$CAMBIOS" in
+              true) echo "Revisa este plan antes de aprobar: el apply aplicará exactamente este plan." ;;
+              false) echo "Sin cambios: el apply no se ejecuta y no se pide aprobación." ;;
+              *) echo "El plan falló: el apply no se ejecuta." ;;
+            esac
+            echo '```'
+            sed -e "s/${TF_VAR_allowed_account_id}/***/g" -e "s/${TF_STATE_BUCKET}/***/g" -e "s/${TF_VAR_state_bucket_name}/***/g" -e "s/${MGMT_ACCOUNT_ID}/***/g" plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # El bucket del state cifra cada objeto con KMS. El hash viaja como output del job:
+      # nadie fuera de esta ejecución puede cambiarlo.
+      - name: Guardar el plan en S3
+        id: guardar
+        if: steps.plan.outputs.cambios == 'true'
+        run: |
+          sha=$(sha256sum tfplan | cut -d' ' -f1)
+          aws s3 cp tfplan "s3://${TF_STATE_BUCKET}/${PLAN_KEY}" --only-show-errors
+          echo "plan_sha256=${sha}" >> "$GITHUB_OUTPUT"
+
+  # 2) Apply: solo si hay cambios, espera tu aprobación y aplica el plan guardado, sin calcular uno nuevo.
   apply:
     name: terraform apply (dev)
+    needs: plan
+    if: needs.plan.outputs.cambios == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # El job espera tu aprobación antes de empezar. Sin aprobación no existe el token.
@@ -34,6 +131,8 @@ jobs:
       TF_VAR_allowed_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
       TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
       TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
+      PLAN_KEY: plans/${{ github.run_id }}/tfplan
+      PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
 
     steps:
       - name: Checkout
@@ -64,18 +163,13 @@ jobs:
       - name: terraform init
         run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
 
-      - name: terraform plan
-        run: terraform plan -no-color -lock-timeout=5m -out=tfplan | tee plan.txt
-
-      - name: Publicar el plan en el resumen del job
-        if: always()
+      # Si el archivo no es exactamente el que generó el job de plan, se detiene aquí.
+      - name: Descargar el plan aprobado y verificar su hash
         run: |
-          {
-            echo "### terraform plan (dev) antes de aplicar"
-            echo '```'
-            sed -e "s/${TF_VAR_allowed_account_id}/***/g" -e "s/${TF_STATE_BUCKET}/***/g" -e "s/${TF_VAR_state_bucket_name}/***/g" -e "s/${MGMT_ACCOUNT_ID}/***/g" plan.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          test -n "$PLAN_SHA256"
+          aws s3 cp "s3://${TF_STATE_BUCKET}/${PLAN_KEY}" tfplan --only-show-errors
+          echo "${PLAN_SHA256}  tfplan" | sha256sum -c -
 
+      # Si el state cambió después del plan, Terraform rechaza el plan por desactualizado.
       - name: terraform apply
         run: terraform apply -no-color -lock-timeout=5m tfplan

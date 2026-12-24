@@ -1,0 +1,54 @@
+name: seguridad-pr
+
+on:
+  pull_request:
+    branches: [main]
+
+# Por defecto ningún permiso: cada job pide solo lo que necesita.
+permissions: {}
+
+# Si subes otro commit al mismo PR, se cancela la revisión anterior.
+concurrency:
+  group: seguridad-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Revisa cada dependencia nueva o actualizada del PR contra la base de vulnerabilidades de GitHub.
+  dependency-review:
+    name: dependency review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  # Trivy corre aislado: sin secrets, sin token de AWS y con permiso solo de lectura.
+  # Si la herramienta se volviera a comprometer, no tendría credenciales que robar.
+  trivy:
+    name: trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Versión de Trivy fija y sin caché: cada ejecución instala exactamente la misma versión.
+      # Misconfiguraciones de IaC no: de eso se encarga Checkov.
+      - name: Trivy (vulnerabilidades y secretos)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          cache: "false"
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: "1"

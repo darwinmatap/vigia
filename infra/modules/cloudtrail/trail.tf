@@ -19,7 +19,7 @@ resource "aws_cloudtrail" "this" {
   }
 
   advanced_event_selector {
-    name = "Objetos del state de Terraform"
+    name = "Objetos del state y de la boveda"
 
     field_selector {
       field  = "eventCategory"
@@ -33,7 +33,7 @@ resource "aws_cloudtrail" "this" {
 
     field_selector {
       field       = "resources.ARN"
-      starts_with = ["arn:${local.partition}:s3:::${var.state_bucket_name}/"]
+      starts_with = [for b in concat([var.state_bucket_name], var.extra_data_event_buckets) : "arn:${local.partition}:s3:::${b}/"]
     }
   }
 

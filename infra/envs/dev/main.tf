@@ -27,6 +27,9 @@ module "cloudtrail" {
 
   name_prefix       = "vigia"
   state_bucket_name = var.state_bucket_name
+
+  # Accesos a los documentos de la bóveda: quién subió o intentó leer cada uno.
+  extra_data_event_buckets = [module.vault.bucket_name]
 }
 
 module "guardduty" {

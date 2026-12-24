@@ -51,6 +51,13 @@ module "securityhub" {
   depends_on = [module.config]
 }
 
+# Bóveda de documentos (paso 2.3). Nada se lee hasta que GuardDuty lo marque como limpio.
+module "vault" {
+  source = "../../modules/vault"
+
+  name_prefix = "vigia"
+}
+
 # Lab de detección (paso 1.6). Se enciende y se apaga con var.enable_lab.
 module "lab" {
   source = "../../modules/lab"

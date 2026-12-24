@@ -110,12 +110,14 @@ python -m venv .venv
 Desde `app/upload/`, con [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv pip compile requirements-dev.in --generate-hashes --exclude-newer 2026-12-17 --python-version 3.12 -o requirements-dev.txt
+uv pip compile requirements-dev.in --generate-hashes --exclude-newer "$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)" --python-version 3.12 -o requirements-dev.txt
 .venv/bin/pip install --require-hashes -r requirements-dev.txt
 ```
 
-La fecha de `--exclude-newer` debe ser **la fecha de hoy menos 7 días**
-(el ejemplo corresponde a una ejecución del 2026-12-24). Así se aplica la
-regla de esperar 7 días antes de usar versiones nuevas: uv ignora
-cualquier versión publicada después de esa fecha. Actualiza la fecha cada
-vez que regeneres el archivo.
+`--exclude-newer` aplica la regla de esperar 7 días antes de usar
+versiones nuevas. uv interpreta una fecha sin hora como el día completo,
+así que pasar "hoy menos 7 días" dejaría entrar versiones con solo 6 días
+y algunas horas de publicadas. Por eso se usa la marca de tiempo UTC exacta
+de hace 7 días, calculada con `date`. El encabezado de
+`requirements-dev.txt` registra el comando con la marca de tiempo ya
+expandida, como evidencia de la fecha de corte usada.

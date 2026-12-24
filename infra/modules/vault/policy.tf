@@ -1,5 +1,7 @@
 # Política de la bóveda: solo denegaciones. Aplican a todos, administradores incluidos.
-# Las excepciones para GuardDuty (2.4) y para la Lambda (2.5) se agregan en esos pasos.
+# La única excepción es el rol de Malware Protection (2.4), y solo en lo que necesita:
+# leer para escanear, etiquetar el resultado y escribir su objeto de validación.
+# La excepción para la Lambda llega en el 2.5.
 data "aws_iam_policy_document" "vault" {
   statement {
     sid       = "DenegarTransporteInseguro"
@@ -55,9 +57,16 @@ data "aws_iam_policy_document" "vault" {
       variable = "s3:ExistingObjectTag/${local.scan_tag_key}"
       values   = ["NO_THREATS_FOUND"]
     }
+
+    # GuardDuty sí lee: es quien escanea.
+    condition {
+      test     = "ArnNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = [aws_iam_role.malware_protection.arn]
+    }
   }
 
-  # Nadie cambia ni borra etiquetas de los documentos. En el 2.4 se exceptúa solo a GuardDuty.
+  # Nadie cambia ni borra etiquetas de los documentos, salvo GuardDuty al escribir el resultado.
   statement {
     sid    = "DenegarCambiosDeEtiquetas"
     effect = "Deny"
@@ -72,6 +81,12 @@ data "aws_iam_policy_document" "vault" {
     principals {
       type        = "*"
       identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = [aws_iam_role.malware_protection.arn]
     }
   }
 
@@ -94,7 +109,8 @@ data "aws_iam_policy_document" "vault" {
     }
   }
 
-  # Solo se escribe dentro de la ruta de subidas.
+  # Solo se escribe dentro de la ruta de subidas. GuardDuty escribe además su objeto
+  # de validación en la raíz; su rol no tiene permiso para escribir nada más.
   statement {
     sid           = "DenegarEscrituraFueraDeLaRuta"
     effect        = "Deny"
@@ -104,6 +120,12 @@ data "aws_iam_policy_document" "vault" {
     principals {
       type        = "*"
       identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = [aws_iam_role.malware_protection.arn]
     }
   }
 

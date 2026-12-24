@@ -1,6 +1,7 @@
-data "aws_partition" "current" {}
-data "aws_region" "current" {}
-
+# Sin data sources a propósito: este módulo se llama con depends_on, y Terraform posterga
+# hasta el apply los data sources de un módulo así cada vez que algo de lo que depende
+# tiene cambios. El ARN del estándar quedaba desconocido y el plan proponía reemplazar
+# la suscripción a FSBP. La partición y la región llegan como variables.
 # La SCP vigia-proteger-seguridad impide desactivar Security Hub y sus estándares.
 resource "aws_securityhub_account" "this" {
   # Sin los estándares por defecto: solo activamos lo que elegimos abajo.
@@ -12,7 +13,7 @@ resource "aws_securityhub_account" "this" {
 }
 
 resource "aws_securityhub_standards_subscription" "fsbp" {
-  standards_arn = "arn:${data.aws_partition.current.partition}:securityhub:${data.aws_region.current.region}::standards/aws-foundational-security-best-practices/v/1.0.0"
+  standards_arn = "arn:${var.partition}:securityhub:${var.region}::standards/aws-foundational-security-best-practices/v/1.0.0"
 
   depends_on = [aws_securityhub_account.this]
 }

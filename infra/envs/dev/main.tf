@@ -1,3 +1,5 @@
+# Se lee aquí, en la raíz, y no dentro de los módulos que usan depends_on (ver el módulo securityhub).
+data "aws_partition" "current" {}
 # Agrupa en la consola todos los recursos con el tag Project=vigia.
 resource "aws_resourcegroups_group" "vigia" {
   name        = "vigia-dev"
@@ -27,6 +29,9 @@ module "cloudtrail" {
 
   name_prefix       = "vigia"
   state_bucket_name = var.state_bucket_name
+
+  # Accesos a los documentos de la bóveda: quién subió o intentó leer cada uno.
+  extra_data_event_buckets = [module.vault.bucket_name]
 }
 
 module "guardduty" {
@@ -46,6 +51,9 @@ module "config" {
 
 module "securityhub" {
   source = "../../modules/securityhub"
+
+  partition = data.aws_partition.current.partition
+  region    = var.aws_region
 
   # Security Hub CSPM evalúa sus controles con Config: el grabador debe estar activo.
   depends_on = [module.config]

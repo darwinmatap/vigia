@@ -18,3 +18,9 @@ variable "log_retention_days" {
   type        = number
   default     = 365
 }
+
+variable "extra_data_event_buckets" {
+  description = "Otros buckets cuyos objetos también se auditan con data events"
+  type        = list(string)
+  default     = []
+}

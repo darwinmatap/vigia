@@ -12,12 +12,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any, Final
 
 import boto3
 from botocore.client import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -31,6 +33,9 @@ _ALLOWED_CONTENT_TYPES: Final[dict[str, str]] = {
 _ALLOWED_EVENT_KEYS: Final[frozenset[str]] = frozenset({"content_type", "size"})
 
 _DEFAULT_UPLOAD_PREFIX: Final[str] = "uploads/"
+# Same rule as the vault Terraform module: ^[a-z0-9-]+/$. fullmatch is used
+# instead of re.match with "$", which would also accept a trailing newline.
+_UPLOAD_PREFIX_PATTERN: Final[re.Pattern[str]] = re.compile(r"[a-z0-9-]+/")
 _DEFAULT_MAX_BYTES: Final[int] = 10_485_760
 _DEFAULT_URL_TTL_SECONDS: Final[int] = 300
 _MAX_URL_TTL_SECONDS: Final[int] = 300
@@ -64,8 +69,8 @@ def _load_config() -> AppConfig:
         raise ConfigurationError("BUCKET_NAME is required")
 
     upload_prefix = os.environ.get("UPLOAD_PREFIX", _DEFAULT_UPLOAD_PREFIX)
-    if not upload_prefix or not upload_prefix.endswith("/"):
-        raise ConfigurationError("UPLOAD_PREFIX must end with '/'")
+    if _UPLOAD_PREFIX_PATTERN.fullmatch(upload_prefix) is None:
+        raise ConfigurationError("UPLOAD_PREFIX must match ^[a-z0-9-]+/$")
 
     max_bytes = _parse_positive_int(
         os.environ.get("MAX_BYTES"), default=_DEFAULT_MAX_BYTES
@@ -188,7 +193,13 @@ def handler(event: Any, context: Any) -> dict[str, Any]:
 
     extension = _ALLOWED_CONTENT_TYPES[content_type]
     key = _build_key(config.upload_prefix, extension)
-    upload = _sign_upload(config, content_type, size, key)
+    try:
+        upload = _sign_upload(config, content_type, size, key)
+    except (BotoCoreError, ClientError) as exc:
+        # Only the exception class is logged: its message or traceback could
+        # carry account, bucket or credential details.
+        _log(aws_request_id, "error", error_type=type(exc).__name__)
+        return {"status": "error", "error": "internal_error"}
 
     _log(aws_request_id, "ok", content_type=content_type, size=size, key=key)
 

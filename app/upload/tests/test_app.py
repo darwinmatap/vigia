@@ -18,6 +18,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    EndpointConnectionError,
+    NoCredentialsError,
+)
+
 SRC_DIR = str(Path(__file__).resolve().parent.parent / "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
@@ -25,15 +32,37 @@ if SRC_DIR not in sys.path:
 import app as app_module  # noqa: E402
 
 FAKE_CREDENTIALS = {
-    "AWS_ACCESS_KEY_ID": "AKIAFAKEFAKEFAKEFAKE",
-    "AWS_SECRET_ACCESS_KEY": "fakefakefakefakefakefakefakefakefakefake",
+    # Shaped like a role's temporary credentials; never real.
+    "AWS_ACCESS_KEY_ID": "testing",
+    "AWS_SECRET_ACCESS_KEY": "testing",
+    "AWS_SESSION_TOKEN": "testing",
     "AWS_REGION": "us-east-1",
 }
 
+# Keep boto3 away from the developer's real ~/.aws files and from the EC2
+# instance metadata service, so no test can pick up real settings or reach
+# the network while resolving credentials.
+ISOLATION_ENV = {
+    "AWS_CONFIG_FILE": os.devnull,
+    "AWS_SHARED_CREDENTIALS_FILE": os.devnull,
+    "AWS_EC2_METADATA_DISABLED": "true",
+}
+
+# Removed explicitly even though the environment is cleared, so that a
+# later change to set_env cannot let a real profile leak back in.
+FORBIDDEN_ENV_VARS = ("AWS_PROFILE", "AWS_DEFAULT_PROFILE")
+
 BASE_CONFIG_ENV = {
     **FAKE_CREDENTIALS,
+    **ISOLATION_ENV,
     "BUCKET_NAME": "test-vigia-bucket",
 }
+
+SECRET_MESSAGE = "secret-detail-arn:aws:iam::123456789012:role/should-not-leak"
+
+
+def _blocked_connect(*args, **kwargs):
+    raise AssertionError("tests must not open network connections")
 
 
 class FakeContext:
@@ -53,9 +82,17 @@ class UploadLambdaTestCase(unittest.TestCase):
     def setUp(self) -> None:
         app_module._app_config = None
         app_module._s3_client = None
+        # patch.dict restores the original environment on cleanup.
         self._env_patcher = mock.patch.dict(os.environ, {}, clear=True)
         self._env_patcher.start()
         self.addCleanup(self._env_patcher.stop)
+
+        # Any attempt to open a socket fails the test; restored on cleanup.
+        for target in ("socket.socket.connect", "socket.socket.connect_ex"):
+            patcher = mock.patch(target, _blocked_connect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
         self.addCleanup(self._reset_module_state)
 
     def _reset_module_state(self) -> None:
@@ -68,6 +105,8 @@ class UploadLambdaTestCase(unittest.TestCase):
             env.update(overrides)
         os.environ.clear()
         os.environ.update(env)
+        for name in FORBIDDEN_ENV_VARS:
+            os.environ.pop(name, None)
 
     def invoke(self, event, overrides: dict | None = None) -> dict:
         self.set_env(overrides)
@@ -237,6 +276,40 @@ class ConfigurationTests(UploadLambdaTestCase):
         )
         self.assertEqual(result, {"status": "error", "error": "configuration_error"})
 
+    def test_upload_prefix_not_matching_pattern_is_configuration_error(self) -> None:
+        for bad_prefix in (
+            "uploads",
+            "Uploads/",
+            "/uploads/",
+            "../",
+            "up/loads/",
+            "uploads//",
+            "",
+            "uploads/\n",
+            "up_loads/",
+            "uploads/ ",
+        ):
+            with self.subTest(bad_prefix=bad_prefix):
+                self._reset_module_state()
+                result = self.invoke(
+                    {"content_type": "application/pdf", "size": 10},
+                    overrides={"UPLOAD_PREFIX": bad_prefix},
+                )
+                self.assertEqual(
+                    result, {"status": "error", "error": "configuration_error"}
+                )
+
+    def test_valid_upload_prefix_is_accepted(self) -> None:
+        for good_prefix in ("uploads/", "in-coming-2/"):
+            with self.subTest(good_prefix=good_prefix):
+                self._reset_module_state()
+                result = self.invoke(
+                    {"content_type": "application/pdf", "size": 10},
+                    overrides={"UPLOAD_PREFIX": good_prefix},
+                )
+                self.assertEqual(result["status"], "ok")
+                self.assertTrue(result["key"].startswith(good_prefix))
+
     def test_invalid_max_bytes_is_configuration_error(self) -> None:
         for bad_value in ("0", "-5", "not-a-number", ""):
             with self.subTest(bad_value=bad_value):
@@ -304,6 +377,89 @@ class LoggingTests(UploadLambdaTestCase):
         self.assertEqual(result["error"], "unsupported_type")
         joined = "\n".join(captured.output)
         self.assertNotIn("text/plain", joined)
+
+
+class SigningErrorTests(UploadLambdaTestCase):
+    def _failing_errors(self) -> list[Exception]:
+        return [
+            BotoCoreError(),
+            NoCredentialsError(),
+            EndpointConnectionError(endpoint_url=f"https://{SECRET_MESSAGE}"),
+            ClientError(
+                {"Error": {"Code": "AccessDenied", "Message": SECRET_MESSAGE}},
+                "GeneratePresignedPost",
+            ),
+        ]
+
+    def test_signing_errors_return_internal_error_without_details(self) -> None:
+        for error in self._failing_errors():
+            with self.subTest(error=type(error).__name__):
+                self._reset_module_state()
+                self.set_env()
+                fake_client = mock.Mock()
+                fake_client.generate_presigned_post.side_effect = error
+                app_module._s3_client = fake_client
+
+                with self.assertLogs(app_module.logger, level="INFO") as captured:
+                    result = app_module.handler(
+                        {"content_type": "application/pdf", "size": 10},
+                        FakeContext(),
+                    )
+
+                self.assertEqual(result, {"status": "error", "error": "internal_error"})
+                fake_client.generate_presigned_post.assert_called_once()
+
+                joined = "\n".join(captured.output)
+                serialized_result = json.dumps(result)
+                for text in (joined, serialized_result):
+                    self.assertNotIn("Traceback", text)
+                    self.assertNotIn(SECRET_MESSAGE, text)
+                    self.assertNotIn(str(error), text)
+
+                self.assertEqual(len(captured.records), 1)
+                self.assertIsNone(captured.records[0].exc_info)
+                record = json.loads(captured.output[0].split(":", 2)[-1])
+                self.assertEqual(
+                    record,
+                    {
+                        "aws_request_id": "req-1234",
+                        "result": "error",
+                        "error_type": type(error).__name__,
+                    },
+                )
+
+    def test_unexpected_exceptions_are_not_swallowed(self) -> None:
+        self.set_env()
+        fake_client = mock.Mock()
+        fake_client.generate_presigned_post.side_effect = ValueError("boom")
+        app_module._s3_client = fake_client
+
+        with self.assertRaises(ValueError):
+            app_module.handler(
+                {"content_type": "application/pdf", "size": 10}, FakeContext()
+            )
+
+
+class IsolationTests(UploadLambdaTestCase):
+    def test_environment_is_isolated_from_real_aws_settings(self) -> None:
+        os.environ["AWS_PROFILE"] = "real-profile"
+        os.environ["AWS_DEFAULT_PROFILE"] = "real-profile"
+        self.set_env()
+
+        for name in FORBIDDEN_ENV_VARS:
+            self.assertNotIn(name, os.environ)
+        for name, value in {**FAKE_CREDENTIALS, **ISOLATION_ENV}.items():
+            self.assertEqual(os.environ[name], value)
+
+    def test_network_connections_are_blocked(self) -> None:
+        import socket
+
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            with self.assertRaises(AssertionError):
+                sock.connect(("127.0.0.1", 9))
+        finally:
+            sock.close()
 
 
 if __name__ == "__main__":

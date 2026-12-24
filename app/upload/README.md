@@ -46,14 +46,18 @@ Error (la respuesta nunca repite lo que envió el cliente):
 ```
 
 Códigos posibles: `invalid_request`, `unsupported_type`, `invalid_size`,
-`too_large`, `configuration_error`.
+`too_large`, `configuration_error`, `internal_error`.
+
+`internal_error` aparece cuando falla la firma (`BotoCoreError` o
+`ClientError` de botocore). El log registra `result: "error"` y solo el
+nombre de la clase en `error_type`, nunca el mensaje ni la traza.
 
 ## Configuración (variables de entorno)
 
 | Variable           | Obligatoria | Por defecto | Notas                              |
 |---------------------|:-----------:|-------------|-------------------------------------|
 | `BUCKET_NAME`        | sí          | —           | Bucket destino.                     |
-| `UPLOAD_PREFIX`       | no          | `uploads/`  | Debe terminar en `/`.                |
+| `UPLOAD_PREFIX`       | no          | `uploads/`  | Debe cumplir `^[a-z0-9-]+/$`.        |
 | `MAX_BYTES`           | no          | `10485760`  | Entero positivo.                     |
 | `URL_TTL_SECONDS`     | no          | `300`       | Entero positivo, máximo `300`.       |
 
@@ -76,7 +80,12 @@ Si algo en la configuración no es válido, la función responde
 ## Pruebas
 
 Las pruebas usan `unittest` (biblioteca estándar) y credenciales de AWS
-falsas: `generate_presigned_post` firma localmente sin red.
+falsas (`testing`, con token de sesión, como las de un rol):
+`generate_presigned_post` firma localmente sin red. Cada prueba aísla
+boto3 de tu `~/.aws` real (`AWS_CONFIG_FILE` y
+`AWS_SHARED_CREDENTIALS_FILE` apuntan a `/dev/null`, sin `AWS_PROFILE`
+ni `AWS_DEFAULT_PROFILE`, sin metadatos de EC2) y bloquea cualquier
+conexión de red; todo se restaura al terminar cada prueba.
 
 ```bash
 cd app/upload
@@ -91,6 +100,22 @@ python -m venv .venv
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-`requirements-dev.txt` está generado con `pip-compile --generate-hashes` a
-partir de `requirements-dev.in` (solo `boto3`); instálalo con
+`requirements-dev.txt` está generado con `uv pip compile --generate-hashes`
+(ver "Actualizar dependencias de desarrollo") a partir de
+`requirements-dev.in` (solo `boto3`); instálalo con
 `--require-hashes` para verificar la integridad de cada paquete.
+
+## Actualizar dependencias de desarrollo
+
+Desde `app/upload/`, con [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv pip compile requirements-dev.in --generate-hashes --exclude-newer 2026-12-17 --python-version 3.12 -o requirements-dev.txt
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
+```
+
+La fecha de `--exclude-newer` debe ser **la fecha de hoy menos 7 días**
+(el ejemplo corresponde a una ejecución del 2026-12-24). Así se aplica la
+regla de esperar 7 días antes de usar versiones nuevas: uv ignora
+cualquier versión publicada después de esa fecha. Actualiza la fecha cada
+vez que regeneres el archivo.

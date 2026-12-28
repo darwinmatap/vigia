@@ -114,6 +114,9 @@ uv pip compile requirements-dev.in --generate-hashes --exclude-newer "$(date -u 
 .venv/bin/pip install --require-hashes -r requirements-dev.txt
 ```
 
+Dependabot solo propone actualizaciones de seguridad para este archivo. Las
+de versión se hacen con este comando, por ejemplo una vez al mes.
+
 `--exclude-newer` aplica la regla de esperar 7 días antes de usar
 versiones nuevas. uv interpreta una fecha sin hora como el día completo,
 así que pasar "hoy menos 7 días" dejaría entrar versiones con solo 6 días

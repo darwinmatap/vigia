@@ -70,7 +70,8 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
           role-session-name: gha-plan-${{ github.run_id }}
-          aws-region: ${{ vars.AWS_REGION }}
+          # Respaldo por si la variable no llega (los PR de Dependabot reciben sus propios secrets).
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
 
       - name: Enmascarar la cuenta de administración
         run: |
@@ -88,9 +89,11 @@ jobs:
       - name: terraform plan
         run: terraform plan -no-color -lock-timeout=5m | tee plan.txt
 
+      # Corre aunque falle un paso anterior; si no llegó a haber plan, no hay nada que publicar.
       - name: Publicar el plan en el resumen del job
         if: always()
         run: |
+          [ -f plan.txt ] || exit 0
           {
             echo "### terraform plan (dev)"
             echo '```'

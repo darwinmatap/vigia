@@ -25,10 +25,13 @@ updates:
       prefix: "chore(deps)"
 
   # Dependencias de desarrollo de la Lambda de subida (requirements-dev.txt con hashes).
-  # Si una actualización llegara sin hashes válidos, el check "pruebas upload (python)" falla
-  # y se regenera a mano con el comando del README de app/upload.
+  # Solo actualizaciones de seguridad: open-pull-requests-limit en 0 apaga las de versión.
+  # La espera de Dependabot solo aplica al paquete que actualiza; al regenerar el archivo sube
+  # también sus dependencias sin esperar (PR #39). Las de versión se hacen con el comando de uv
+  # del README de app/upload, que aplica la espera de 7 días a todo el archivo.
   - package-ecosystem: pip
     directory: /app/upload
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "infra/**"
+      # El código de la Lambda viaja en el zip que arma Terraform: si cambia, hay que aplicar.
+      - "app/upload/src/**"
       - ".github/workflows/terraform-*.yml"
 
 permissions: {}
@@ -25,7 +27,7 @@ jobs:
       id-token: write
     outputs:
       cambios: ${{ steps.plan.outputs.cambios }}
-      plan_sha256: ${{ steps.guardar.outputs.plan_sha256 }}
+      bundle_sha256: ${{ steps.guardar.outputs.bundle_sha256 }}
     defaults:
       run:
         shell: bash
@@ -36,7 +38,7 @@ jobs:
       TF_VAR_allowed_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
       TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
       TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
-      PLAN_KEY: plans/${{ github.run_id }}/tfplan
+      BUNDLE_KEY: plans/${{ github.run_id }}/plan-bundle.tar
 
     steps:
       - name: Checkout
@@ -99,15 +101,20 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # El plan y los zips de las Lambdas (build/) viajan juntos en un solo archivo: el apply
+      # corre en otra máquina y necesita exactamente los zips cuyo hash quedó en el plan.
       # El bucket del state cifra cada objeto con KMS. El hash viaja como output del job:
       # nadie fuera de esta ejecución puede cambiarlo.
-      - name: Guardar el plan en S3
+      - name: Guardar el plan y los zips en S3
         id: guardar
         if: steps.plan.outputs.cambios == 'true'
         run: |
-          sha=$(sha256sum tfplan | cut -d' ' -f1)
-          aws s3 cp tfplan "s3://${TF_STATE_BUCKET}/${PLAN_KEY}" --only-show-errors
-          echo "plan_sha256=${sha}" >> "$GITHUB_OUTPUT"
+          mkdir -p build
+          tar -cf plan-bundle.tar tfplan build
+          tar -tvf plan-bundle.tar
+          sha=$(sha256sum plan-bundle.tar | cut -d' ' -f1)
+          aws s3 cp plan-bundle.tar "s3://${TF_STATE_BUCKET}/${BUNDLE_KEY}" --only-show-errors
+          echo "bundle_sha256=${sha}" >> "$GITHUB_OUTPUT"
 
   # 2) Apply: solo si hay cambios, espera tu aprobación y aplica el plan guardado, sin calcular uno nuevo.
   apply:
@@ -131,8 +138,8 @@ jobs:
       TF_VAR_allowed_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
       TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
       TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
-      PLAN_KEY: plans/${{ github.run_id }}/tfplan
-      PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+      BUNDLE_KEY: plans/${{ github.run_id }}/plan-bundle.tar
+      BUNDLE_SHA256: ${{ needs.plan.outputs.bundle_sha256 }}
 
     steps:
       - name: Checkout
@@ -164,11 +171,22 @@ jobs:
         run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
 
       # Si el archivo no es exactamente el que generó el job de plan, se detiene aquí.
-      - name: Descargar el plan aprobado y verificar su hash
+      # Antes de extraerlo se comprueba que solo contenga el plan y zips dentro de build/.
+      - name: Descargar el plan aprobado y los zips, y verificar su hash
         run: |
-          test -n "$PLAN_SHA256"
-          aws s3 cp "s3://${TF_STATE_BUCKET}/${PLAN_KEY}" tfplan --only-show-errors
-          echo "${PLAN_SHA256}  tfplan" | sha256sum -c -
+          test -n "$BUNDLE_SHA256"
+          aws s3 cp "s3://${TF_STATE_BUCKET}/${BUNDLE_KEY}" plan-bundle.tar --only-show-errors
+          echo "${BUNDLE_SHA256}  plan-bundle.tar" | sha256sum -c -
+          inesperados=$(tar -tf plan-bundle.tar | grep -Ev '^(tfplan|build/|build/[A-Za-z0-9._-]+\.zip)$' || true)
+          # Solo archivos y carpetas normales: nada de enlaces ni dispositivos.
+          inesperados+=$(tar -tvf plan-bundle.tar | grep -Ev '^[-d]' || true)
+          if [ -n "$inesperados" ]; then
+            echo "::error::El paquete del plan trae archivos inesperados:"
+            echo "$inesperados"
+            exit 1
+          fi
+          tar -xf plan-bundle.tar --no-same-owner --no-same-permissions
+          ls -l tfplan build/
 
       # Si el state cambió después del plan, Terraform rechaza el plan por desactualizado.
       - name: terraform apply

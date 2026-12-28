@@ -1,0 +1,54 @@
+name: app-pr
+
+on:
+  pull_request:
+    branches: [main]
+
+# Por defecto ningún permiso: cada job pide solo lo que necesita.
+permissions: {}
+
+# Si subes otro commit al mismo PR, se cancelan las pruebas anteriores.
+concurrency:
+  group: app-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Sin filtro de rutas a propósito: es un check obligatorio y tiene que reportar en todo PR,
+  # o GitHub bloquearía el merge de los PR que no tocan app/upload esperando un check que no corre.
+  # Sin secrets ni token de AWS: las pruebas no necesitan credenciales y no salen a la red.
+  pruebas-upload:
+    name: pruebas upload (python)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: app/upload
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_NO_INPUT: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Python del sistema, sin otra acción de terceros. requirements-dev.txt está resuelto
+      # para 3.12: si la imagen del runner cambia de versión, el job lo dice en vez de seguir.
+      - name: Comprobar la versión de Python
+        run: |
+          python3 --version
+          python3 -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
+
+      # Cada paquete se verifica contra su hash, y solo se aceptan wheels: nada se compila en el runner.
+      - name: Instalar las dependencias de desarrollo
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+          .venv/bin/pip check
+
+      - name: Pruebas
+        run: .venv/bin/python -m unittest discover -s tests -v

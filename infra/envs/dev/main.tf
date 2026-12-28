@@ -56,7 +56,15 @@ module "securityhub" {
   region    = var.aws_region
 
   # Security Hub CSPM evalúa sus controles con Config: el grabador debe estar activo.
-  depends_on = [module.config]
+  # Inspector va antes para que Inspector.3 y .4 no se evalúen antes de que exista.
+  depends_on = [module.config, module.inspector]
+}
+
+# Inspector solo para Lambda (paso 2.6): dependencias del paquete y código propio.
+module "inspector" {
+  source = "../../modules/inspector"
+
+  account_id = var.allowed_account_id
 }
 
 # Bóveda de documentos (paso 2.3). Nada se lee hasta que GuardDuty lo marque como limpio.

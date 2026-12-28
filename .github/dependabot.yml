@@ -23,3 +23,15 @@ updates:
       default-days: 7
     commit-message:
       prefix: "chore(deps)"
+
+  # Dependencias de desarrollo de la Lambda de subida (requirements-dev.txt con hashes).
+  # Si una actualización llegara sin hashes válidos, el check "pruebas upload (python)" falla
+  # y se regenera a mano con el comando del README de app/upload.
+  - package-ecosystem: pip
+    directory: /app/upload
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"

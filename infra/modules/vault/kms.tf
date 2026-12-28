@@ -16,7 +16,7 @@ resource "aws_kms_alias" "vault" {
 
 # La administración se delega a IAM. Malware Protection (2.4) y la Lambda (2.5) reciben
 # el uso de la clave en su propio rol, limitado a peticiones que pasen por S3.
-# CloudWatch Logs, que no tiene rol, se autoriza aquí y solo para su log group.
+# CloudWatch Logs, que no tiene rol, se autoriza aquí y solo para log groups con nombre.
 data "aws_iam_policy_document" "kms" {
   # checkov:skip=CKV_AWS_109: Patrón por defecto de AWS: la key policy delega el control de esta clave a IAM; sin esto la clave queda inadministrable.
   # checkov:skip=CKV_AWS_111: Mismo motivo; el uso de la clave se otorga rol por rol y solo vía S3.
@@ -52,6 +52,34 @@ data "aws_iam_policy_document" "kms" {
       test     = "ArnEquals"
       variable = "kms:EncryptionContext:aws:logs:arn"
       values   = [local.malware_log_group_arn]
+    }
+  }
+
+  # Log groups de otros módulos que usan esta clave, como el de la Lambda de subida (2.5).
+  dynamic "statement" {
+    for_each = length(var.extra_log_group_names) > 0 ? [1] : []
+
+    content {
+      sid = "CloudWatchLogsCifraOtrosLogGroups"
+      actions = [
+        "kms:Encrypt*",
+        "kms:Decrypt*",
+        "kms:ReEncrypt*",
+        "kms:GenerateDataKey*",
+        "kms:Describe*",
+      ]
+      resources = ["*"]
+
+      principals {
+        type        = "Service"
+        identifiers = ["logs.${local.region}.amazonaws.com"]
+      }
+
+      condition {
+        test     = "ArnEquals"
+        variable = "kms:EncryptionContext:aws:logs:arn"
+        values   = [for name in var.extra_log_group_names : "arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:${name}"]
+      }
     }
   }
 }

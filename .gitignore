@@ -49,3 +49,6 @@ tfplan*
 
 # Los módulos reutilizables no fijan providers: el lock file solo vive en las raíces
 infra/modules/**/.terraform.lock.hcl
+
+# Paquetes de Lambda que genera Terraform al planear (archive_file): se reconstruyen siempre
+infra/envs/*/build/

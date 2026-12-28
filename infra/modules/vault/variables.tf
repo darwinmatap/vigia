@@ -24,3 +24,25 @@ variable "noncurrent_version_days" {
   type        = number
   default     = 30
 }
+
+variable "writer_role_arns" {
+  description = "Roles que, además de GuardDuty, pueden escribir en la bóveda. Vacío: solo GuardDuty"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for arn in var.writer_role_arns : can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/", arn))])
+    error_message = "Cada elemento debe ser el ARN de un rol de IAM."
+  }
+}
+
+variable "extra_log_group_names" {
+  description = "Log groups de otros módulos que la clave de la bóveda puede cifrar"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for name in var.extra_log_group_names : can(regex("^/[A-Za-z0-9_/.#-]+$", name))])
+    error_message = "Cada elemento debe ser el nombre de un log group de CloudWatch, empezando con /."
+  }
+}

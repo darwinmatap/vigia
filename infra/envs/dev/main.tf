@@ -60,10 +60,25 @@ module "securityhub" {
 }
 
 # Bóveda de documentos (paso 2.3). Nada se lee hasta que GuardDuty lo marque como limpio.
+# Solo la Lambda de subida (2.5) y GuardDuty pueden escribir en ella.
 module "vault" {
   source = "../../modules/vault"
 
-  name_prefix = "vigia"
+  name_prefix           = "vigia"
+  writer_role_arns      = [module.upload.role_arn]
+  extra_log_group_names = [module.upload.log_group_name]
+}
+
+# Lambda que firma las subidas a la bóveda (paso 2.5). Se invoca solo por IAM.
+module "upload" {
+  source = "../../modules/upload"
+
+  name_prefix   = "vigia"
+  source_file   = "${path.root}/../../../app/upload/src/app.py"
+  bucket_name   = module.vault.bucket_name
+  bucket_arn    = module.vault.bucket_arn
+  kms_key_arn   = module.vault.kms_key_arn
+  upload_prefix = module.vault.upload_prefix
 }
 
 # Lab de detección (paso 1.6). Se enciende y se apaga con var.enable_lab.

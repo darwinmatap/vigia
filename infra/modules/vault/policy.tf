@@ -1,7 +1,7 @@
 # Política de la bóveda: solo denegaciones. Aplican a todos, administradores incluidos.
-# La única excepción es el rol de Malware Protection (2.4), y solo en lo que necesita:
-# leer para escanear, etiquetar el resultado y escribir su objeto de validación.
-# La excepción para la Lambda llega en el 2.5.
+# Las excepciones son el rol de Malware Protection (2.4), solo en lo que necesita: leer
+# para escanear, etiquetar el resultado y escribir su objeto de validación; y los roles
+# de var.writer_role_arns (la Lambda de subida, 2.5), solo para escribir en la ruta de subidas.
 data "aws_iam_policy_document" "vault" {
   statement {
     sid       = "DenegarTransporteInseguro"
@@ -126,6 +126,27 @@ data "aws_iam_policy_document" "vault" {
       test     = "ArnNotEquals"
       variable = "aws:PrincipalArn"
       values   = [aws_iam_role.malware_protection.arn]
+    }
+  }
+
+  # Nadie sube directo, administradores incluidos: solo la Lambda de subida y GuardDuty
+  # escriben. Así toda subida pasa por la Lambda, que valida tipo y tamaño y elige un nombre
+  # aleatorio. Si var.writer_role_arns queda vacía, solo GuardDuty escribe: falla cerrado.
+  statement {
+    sid       = "DenegarEscrituraDirecta"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.vault.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = concat([aws_iam_role.malware_protection.arn], var.writer_role_arns)
     }
   }
 

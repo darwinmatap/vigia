@@ -79,6 +79,10 @@ module "upload" {
   bucket_arn    = module.vault.bucket_arn
   kms_key_arn   = module.vault.kms_key_arn
   upload_prefix = module.vault.upload_prefix
+
+  # Medido el 28 dic 2026: con 128 MB usaba 97 MB (76 %) y el primer arranque tardaba 2,8 s.
+  # 256 MB deja margen si AWS actualiza boto3 en el runtime, y da más CPU al arrancar.
+  memory_size = 256
 }
 
 # Lab de detección (paso 1.6). Se enciende y se apaga con var.enable_lab.

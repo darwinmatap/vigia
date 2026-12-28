@@ -61,7 +61,8 @@ decisión documentada. Al terminar, el puntaje de FSBP fue de 96 %.
 | SSM.6, SSM.7, EC2.172, EC2.182, IAM.7 | Corregidos con Terraform (módulo `security-baseline`) | Ajustes de cuenta sin costo |
 | EC2.2, EC2.6, EC2.10, EC2.15, EC2.55 a EC2.58, EC2.60 | Corregidos al eliminar la VPC por defecto de `us-east-1` | Vigía no usa esa VPC, y no tenía interfaces de red |
 | Account.1 | Corregido a mano: contacto de seguridad cargado | Es un dato personal y no se guarda en el repo |
-| Inspector.1 a Inspector.4 | Desactivados, con la razón en el código | Sin EC2, ECR ni Lambda todavía. Inspector.3 y 4 se reevalúan en la Fase 2 |
+| Inspector.1 e Inspector.2 | Desactivados, con la razón en el código | Sin EC2 ni ECR: Vigía es serverless y las Lambda se despliegan como zip |
+| Inspector.3 e Inspector.4 | Reactivados en el paso 2.6 (módulo `inspector`), con la razón en el código | Inspector escanea el código y las dependencias de la Lambda de subida. La SCP impide desactivarlo |
 | GuardDuty.7, .11, .12, .13 | Desactivados, con la razón en el código | Sin EKS, ECS ni EC2 donde instalar agentes de Runtime Monitoring |
 | Macie.1 | Desactivado, con la razón en el código | Los datos personales se detectarán con Comprehend en la Fase 3. Macie se reevalúa entonces |
 | CloudTrail.5 | Suprimido, con nota | Igual a la excepción `CKV2_AWS_10` de Checkov: el trail no envía a CloudWatch Logs |

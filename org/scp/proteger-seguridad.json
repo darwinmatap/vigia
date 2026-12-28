@@ -46,6 +46,12 @@
       "Effect": "Deny",
       "Action": "access-analyzer:DeleteAnalyzer",
       "Resource": "*"
+    },
+    {
+      "Sid": "ProtegerInspector",
+      "Effect": "Deny",
+      "Action": "inspector2:Disable",
+      "Resource": "*"
     }
   ]
 }

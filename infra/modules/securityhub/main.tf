@@ -23,13 +23,19 @@ locals {
   disabled_controls = {
     "Inspector.1"  = "Sin instancias EC2: Vigia es serverless. Reevaluar si se agregan instancias."
     "Inspector.2"  = "Sin repositorios ECR: las Lambda se despliegan como zip."
-    "Inspector.3"  = "Sin Lambda todavia. Reevaluar en la Fase 2."
-    "Inspector.4"  = "Sin Lambda todavia. Reevaluar en la Fase 2."
     "GuardDuty.7"  = "Sin clusters EKS."
     "GuardDuty.11" = "Runtime Monitoring requiere agentes y no hay cargas donde instalarlos."
     "GuardDuty.12" = "Sin ECS."
     "GuardDuty.13" = "Sin instancias EC2."
     "Macie.1"      = "Los datos personales se detectan con Comprehend en la Fase 3. Reevaluar Macie entonces."
+  }
+
+  # Controles que estuvieron desactivados y se reactivaron. Quedan declarados en ENABLED:
+  # si solo se quitaran de la lista de arriba, Terraform dejaría de gestionarlos y seguirían
+  # desactivados en AWS, porque borrar este recurso no cambia el control.
+  enabled_controls = {
+    "Inspector.3" = "Reactivado en el paso 2.6: Inspector escanea el codigo de la Lambda de subida."
+    "Inspector.4" = "Reactivado en el paso 2.6: Inspector escanea las dependencias de la Lambda de subida."
   }
 }
 
@@ -40,4 +46,25 @@ resource "aws_securityhub_standards_control_association" "disabled" {
   security_control_id = each.key
   association_status  = "DISABLED"
   updated_reason      = each.value
+}
+
+resource "aws_securityhub_standards_control_association" "enabled" {
+  for_each = local.enabled_controls
+
+  standards_arn       = aws_securityhub_standards_subscription.fsbp.standards_arn
+  security_control_id = each.key
+  association_status  = "ENABLED"
+  updated_reason      = each.value
+}
+
+# Los dos controles ya existen en el state como desactivados: se mueven y se actualizan en el
+# lugar, sin destruir ni recrear nada.
+moved {
+  from = aws_securityhub_standards_control_association.disabled["Inspector.3"]
+  to   = aws_securityhub_standards_control_association.enabled["Inspector.3"]
+}
+
+moved {
+  from = aws_securityhub_standards_control_association.disabled["Inspector.4"]
+  to   = aws_securityhub_standards_control_association.enabled["Inspector.4"]
 }
